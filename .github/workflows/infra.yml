@@ -1,0 +1,37 @@
+name: Infra
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        required: true
+
+permissions: {}
+
+jobs:
+  infra:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10.12'
+
+      - name: Infrastructure
+        run: python .github/ci/start.py
+        env:
+          CI_SERVICE_URL: ${{ vars.CI_SERVICE_URL }}
+          JOB_TOKEN: ${{ github.token }}

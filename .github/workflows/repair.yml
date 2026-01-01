@@ -1,0 +1,58 @@
+name: Repair
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  repair:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.event == 'pull_request'
+      && contains(fromJSON(vars.CI_USERS || '[]'), github.event.workflow_run.actor.login)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+    outputs:
+      number: ${{ steps.repair.outputs.number }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10.12'
+
+      - name: Repair
+        id: repair
+        run: python .github/ci/start.py
+        env:
+          CI_SERVICE_URL: ${{ vars.CI_SERVICE_URL }}
+          JOB_TOKEN: ${{ github.token }}
+
+  # Starts the next step, whether or not the repair worked. Only the number is passed.
+  next:
+    needs: repair
+    if: always() && needs.repair.outputs.number != ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+
+    steps:
+      - name: Start the infrastructure step
+        run: gh workflow run infra.yml --repo "$GITHUB_REPOSITORY" --ref main -f number="$NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.repair.outputs.number }}
